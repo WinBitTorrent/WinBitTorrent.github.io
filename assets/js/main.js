@@ -4,7 +4,6 @@
 
   var root = document.documentElement;
   var STORE_THEME = "wbt-theme";
-  var STORE_LANG = "wbt-lang";
 
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
@@ -40,74 +39,54 @@
   });
 
   /* --------------------------- Localization ---------------------------- */
-  function currentLang() {
-    var q = param("lang");
-    if (q === "ru" || q === "en") return q;
-    var saved = lsGet(STORE_LANG);
-    if (saved === "ru" || saved === "en") return saved;
-    return (navigator.language || "en").toLowerCase().indexOf("ru") === 0 ? "ru" : "en";
-  }
-
   function sizeLabel(mb, lang) {
     return mb + (lang === "ru" ? " МБ" : " MB");
   }
 
   function renderModalSizes(lang) {
-    var iSize = document.getElementById("dl-modal-installer-size");
-    var pSize = document.getElementById("dl-modal-portable-size");
-    if (iSize) iSize.textContent = sizeLabel(release.installerSizeMB, lang);
-    if (pSize) pSize.textContent = sizeLabel(release.portableSizeMB, lang);
+    var build = release.builds[selectedArch] || {};
+    downloadKinds.forEach(function (kind) {
+      var size = document.getElementById("dl-modal-" + kind + "-size");
+      if (size && build[kind]) size.textContent = sizeLabel(build[kind].sizeMB, lang);
+    });
   }
 
-  function applyLang(lang) {
-    var dict = window.I18N[lang] || window.I18N.en;
-    root.setAttribute("lang", lang);
-    document.querySelectorAll("[data-i18n]").forEach(function (el) {
-      var key = el.getAttribute("data-i18n");
-      var text = dict[key];
-      if (text == null) return;
-      if (key === "hero.badge" || key === "dlmodal.subtitle") text = text.replace("{version}", release.version);
-      el.textContent = text;
+  function renderReleaseText() {
+    var dict = window.I18N[root.lang];
+    document.querySelectorAll('[data-i18n="hero.badge"], [data-i18n="dlmodal.subtitle"]').forEach(function (el) {
+      el.textContent = dict[el.dataset.i18n].replace("{version}", release.version);
     });
-    document.querySelectorAll("[data-i18n-aria]").forEach(function (el) {
-      var key = el.getAttribute("data-i18n-aria");
-      if (dict[key] != null) el.setAttribute("aria-label", dict[key]);
-    });
-    document.querySelectorAll(".seg-lang [data-lang]").forEach(function (b) {
-      b.classList.toggle("active", b.getAttribute("data-lang") === lang);
-    });
-    renderModalSizes(lang);
+    renderModalSizes(root.lang);
   }
 
-  function setLang(lang) {
-    lsSet(STORE_LANG, lang);
-    applyLang(lang);
-    updateInternalLinks();
-  }
-
-  /* ----------------- Cross-page state (works on file://) --------------- */
-  // Carry theme/lang through internal navigation so the choice survives even
-  // when localStorage is isolated per page (e.g. opening files via file://).
+  // Local files use explicit filenames and carry the theme across pages.
   function updateInternalLinks() {
-    var theme = root.getAttribute("data-theme") || currentTheme();
-    var lang = root.getAttribute("lang") || currentLang();
-    var internal = { "./": 1, "donate": 1, "index.html": 1, "donate.html": 1 };
-    document.querySelectorAll("a[href]").forEach(function (a) {
-      var href = a.getAttribute("href");
-      var base = href.split("?")[0].split("#")[0];
-      if (internal[base]) {
-        a.setAttribute("href", base + "?theme=" + theme + "&lang=" + lang);
-      }
+    if (location.protocol !== "file:") return;
+    var theme = root.getAttribute("data-theme");
+    document.querySelectorAll("[data-local-href]").forEach(function (link) {
+      link.href = link.dataset.localHref + "?theme=" + theme;
     });
   }
 
-  // On load, honour incoming ?theme/?lang, persist them, then clean the URL.
   function consumeIncomingState() {
-    var th = param("theme"), lg = param("lang");
-    if (th === "light" || th === "dark") { lsSet(STORE_THEME, th); applyTheme(th); }
-    if (lg === "ru" || lg === "en") lsSet(STORE_LANG, lg);
-    if ((th || lg)) {
-      try { history.replaceState(null, "", location.pathname); } catch (e) {}
+    var theme = param("theme");
+    if (theme === "light" || theme === "dark") {
+      lsSet(STORE_THEME, theme);
+      applyTheme(theme);
+    }
+    var lang = param("lang");
+    if (lang === "ru" || lang === "en") {
+      var link = document.querySelector('.language-picker a[hreflang="' + lang + '"]');
+      if (link && lang !== root.lang) {
+        location.replace(link.href);
+        return;
+      }
+    }
+    var url = new URL(location.href);
+    if (url.searchParams.has("theme") || url.searchParams.has("lang")) {
+      url.searchParams.delete("theme");
+      url.searchParams.delete("lang");
+      try { history.replaceState(null, "", url.href); } catch (e) {}
     }
   }
 
@@ -123,37 +102,75 @@
   // the current release without needing to clear storage.
   // Fallback values match the release already baked into the HTML, used only
   // if release.json itself can't be fetched (e.g. fully offline).
-  var release = { version: "1.0.0", installerUrl: null, installerSizeMB: 109, portableUrl: null, portableSizeMB: 154 };
-  var RELEASE_JSON_URL = "release.json";
+  var architectures = ["x64", "arm64"];
+  var downloadKinds = ["installer", "portable"];
+  var selectedArch = "x64";
+  var release = { version: root.dataset.fallbackVersion, builds: {} };
+  var RELEASE_JSON_URL = new URL("../../release.json", document.currentScript.src);
 
   function readFallbackDownloadUrls() {
-    var installerLink = document.getElementById("dl-modal-installer");
-    var portableLink = document.getElementById("dl-modal-portable");
-    if (installerLink) release.installerUrl = installerLink.getAttribute("href");
-    if (portableLink) release.portableUrl = portableLink.getAttribute("href");
+    downloadKinds.forEach(function (kind) {
+      var link = document.getElementById("dl-modal-" + kind);
+      if (!link) return;
+      architectures.forEach(function (arch) {
+        var url = arch === "x64" ? link.getAttribute("href") : link.dataset.arm64Url;
+        if (!url) return;
+        var build = release.builds[arch] || (release.builds[arch] = {});
+        build[kind] = { url: url, sizeMB: Number(link.dataset[arch + "Size"]) };
+      });
+    });
   }
 
   function parseRelease(json) {
-    if (!json || !json.tag_name || !Array.isArray(json.assets)) return null;
-    var installer = json.assets.filter(function (a) { return /\.exe$/i.test(a.name); })[0];
-    var portable = json.assets.filter(function (a) { return /\.zip$/i.test(a.name); })[0];
-    if (!installer || !portable) return null;
-    return {
-      version: String(json.tag_name).replace(/^v/i, ""),
-      installerUrl: installer.browser_download_url,
-      installerSizeMB: Math.round(installer.size / 1048576),
-      portableUrl: portable.browser_download_url,
-      portableSizeMB: Math.round(portable.size / 1048576)
-    };
+    if (!json || typeof json.tag_name !== "string" || !Array.isArray(json.assets)) return null;
+    var version = json.tag_name.replace(/^v/i, "");
+    var builds = {};
+
+    function findAsset(suffix) {
+      var filename = "WinBitTorrent-" + version + "-" + suffix;
+      return json.assets.find(function (asset) {
+        return asset && asset.name === filename && typeof asset.browser_download_url === "string" &&
+          Number.isFinite(asset.size) && asset.size > 0;
+      });
+    }
+
+    architectures.forEach(function (arch) {
+      var files = arch === "arm64"
+        ? { installer: "setup-arm64.exe", portable: "arm64-portable.zip" }
+        : { installer: "setup.exe", portable: "portable.zip" };
+      downloadKinds.forEach(function (kind) {
+        var asset = findAsset(files[kind]);
+        if (!asset) return;
+        var build = builds[arch] || (builds[arch] = {});
+        build[kind] = { url: asset.browser_download_url, sizeMB: Math.round(asset.size / 1048576) };
+      });
+    });
+    return Object.keys(builds).length ? { version: version, builds: builds } : null;
+  }
+
+  function renderDownloadLinks() {
+    var build = release.builds[selectedArch] || {};
+    downloadKinds.forEach(function (kind) {
+      var link = document.getElementById("dl-modal-" + kind);
+      var asset = build[kind];
+      link.hidden = !asset;
+      if (asset) link.href = asset.url;
+      else link.removeAttribute("href");
+    });
+    document.querySelectorAll("[data-download-arch]").forEach(function (button) {
+      var arch = button.dataset.downloadArch;
+      var active = arch === selectedArch;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-pressed", String(active));
+      button.disabled = !release.builds[arch];
+    });
   }
 
   function applyRelease(data) {
     release = data;
-    var installerLink = document.getElementById("dl-modal-installer");
-    var portableLink = document.getElementById("dl-modal-portable");
-    if (installerLink) installerLink.href = release.installerUrl;
-    if (portableLink) portableLink.href = release.portableUrl;
-    applyLang(root.getAttribute("lang") || currentLang());
+    if (!release.builds[selectedArch]) selectedArch = Object.keys(release.builds)[0];
+    renderDownloadLinks();
+    renderReleaseText();
   }
 
   function fetchLatestRelease() {
@@ -222,6 +239,30 @@
     var overlay = document.getElementById("dl-modal-overlay");
     var closeBtn = document.getElementById("dl-modal-close");
     if (!trigger || !overlay) return;
+    renderDownloadLinks();
+    var optionAnimations = [];
+    var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    overlay.querySelectorAll("[data-download-arch]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        if (button.dataset.downloadArch === selectedArch) return;
+        selectedArch = button.dataset.downloadArch;
+        renderDownloadLinks();
+        renderModalSizes(root.getAttribute("lang"));
+
+        optionAnimations.forEach(function (animation) { animation.cancel(); });
+        optionAnimations = [];
+        if (reducedMotion.matches) return;
+
+        var offset = selectedArch === "arm64" ? "12px" : "-12px";
+        var options = overlay.querySelectorAll(".dl-option:not([hidden])");
+        optionAnimations = Array.from(options, function (option, index) {
+          return option.animate([
+            { opacity: 0.55, translate: offset, boxShadow: "inset 0 0 0 1px var(--accent)" },
+            { opacity: 1, translate: "0px", boxShadow: "inset 0 0 0 1px transparent" }
+          ], { duration: 320, delay: index * 45, easing: "ease-out", fill: "backwards" });
+        });
+      });
+    });
     trigger.addEventListener("click", openDownloadModal);
     if (closeBtn) closeBtn.addEventListener("click", closeDownloadModal);
     overlay.addEventListener("click", function (e) {
@@ -279,16 +320,12 @@
   /* ------------------------------ Wire up ------------------------------ */
   function init() {
     readFallbackDownloadUrls();
-    consumeIncomingState();
-    applyLang(currentLang());
     updateInternalLinks();
+    consumeIncomingState();
+    renderReleaseText();
 
     var themeBtn = document.querySelector(".theme-toggle");
     if (themeBtn) themeBtn.addEventListener("click", toggleTheme);
-
-    document.querySelectorAll(".seg-lang [data-lang]").forEach(function (b) {
-      b.addEventListener("click", function () { setLang(b.getAttribute("data-lang")); });
-    });
 
     initReveal();
     initCopy();
