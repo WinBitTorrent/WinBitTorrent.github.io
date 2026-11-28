@@ -104,6 +104,7 @@ window.I18N = {
     "meta.home.title": "WinBitTorrent — Free Torrent Client for Windows",
     "meta.home.description": "Download WinBitTorrent for Windows 10 and 11. A free torrent client with WinUI 3 and a libtorrent-based engine. Installer and portable ZIP for x64 and ARM64.",
     "meta.donate.title": "Support WinBitTorrent Development",
+    "meta.error.title": "404 — Page not found · WinBitTorrent",
     "meta.donate.description": "Support the development of WinBitTorrent, a free and open-source torrent client for Windows.",
     "nav.language": "Site language",
     "theme.toggle": "Toggle theme",
