@@ -1,25 +1,25 @@
 {
-  "tag_name": "v2.0.3",
+  "tag_name": "v2.0.4",
   "assets": [
     {
-      "name": "WinBitTorrent-2.0.3-arm64-portable.zip",
-      "browser_download_url": "https://github.com/Gorbachevvv/winBitTorrent/releases/download/v2.0.3/WinBitTorrent-2.0.3-arm64-portable.zip",
-      "size": 172105402
+      "name": "WinBitTorrent-2.0.4-arm64-portable.zip",
+      "browser_download_url": "https://github.com/Gorbachevvv/winBitTorrent/releases/download/v2.0.4/WinBitTorrent-2.0.4-arm64-portable.zip",
+      "size": 172236123
     },
     {
-      "name": "WinBitTorrent-2.0.3-portable.zip",
-      "browser_download_url": "https://github.com/Gorbachevvv/winBitTorrent/releases/download/v2.0.3/WinBitTorrent-2.0.3-portable.zip",
-      "size": 179505130
+      "name": "WinBitTorrent-2.0.4-portable.zip",
+      "browser_download_url": "https://github.com/Gorbachevvv/winBitTorrent/releases/download/v2.0.4/WinBitTorrent-2.0.4-portable.zip",
+      "size": 179637789
     },
     {
-      "name": "WinBitTorrent-2.0.3-setup-arm64.exe",
-      "browser_download_url": "https://github.com/Gorbachevvv/winBitTorrent/releases/download/v2.0.3/WinBitTorrent-2.0.3-setup-arm64.exe",
-      "size": 115044902
+      "name": "WinBitTorrent-2.0.4-setup-arm64.exe",
+      "browser_download_url": "https://github.com/Gorbachevvv/winBitTorrent/releases/download/v2.0.4/WinBitTorrent-2.0.4-setup-arm64.exe",
+      "size": 115259681
     },
     {
-      "name": "WinBitTorrent-2.0.3-setup.exe",
-      "browser_download_url": "https://github.com/Gorbachevvv/winBitTorrent/releases/download/v2.0.3/WinBitTorrent-2.0.3-setup.exe",
-      "size": 122407811
+      "name": "WinBitTorrent-2.0.4-setup.exe",
+      "browser_download_url": "https://github.com/Gorbachevvv/winBitTorrent/releases/download/v2.0.4/WinBitTorrent-2.0.4-setup.exe",
+      "size": 122643359
     }
   ]
 }
